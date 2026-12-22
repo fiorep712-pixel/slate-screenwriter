@@ -27,5 +27,11 @@ jobs:
           mkdir dl && cd dl
           get() { gh release download "$TAG" -p "$1" && mv $1 "$2" && gh release upload "$TAG" "$2" --clobber || echo "skipped $2 (not built yet)"; }
           get '*_universal.dmg' Slate-Screenwriter-Mac.dmg
+          # If this version's Mac build hasn't finished, keep the Mac link working with the newest Mac build there is.
+          if [ ! -f Slate-Screenwriter-Mac.dmg ]; then
+            for t in $(gh release list --limit 20 --json tagName --jq '.[].tagName'); do
+              if gh release download "$t" -p '*_universal.dmg' 2>/dev/null; then mv *_universal.dmg Slate-Screenwriter-Mac.dmg && gh release upload "$TAG" Slate-Screenwriter-Mac.dmg --clobber && echo "Mac link uses $t"; break; fi
+            done
+          fi
           get '*_x64-setup.exe' Slate-Screenwriter-Windows-Setup.exe
           get '*_amd64.AppImage' Slate-Screenwriter-Linux.AppImage
