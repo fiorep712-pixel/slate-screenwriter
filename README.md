@@ -6,9 +6,9 @@ A free screenwriting app for Windows, Mac and Linux. Write in industry format, e
 
 Get the latest version from the **Releases** page:
 
-- **Windows:** `Slate.Screenwriter_x.x.x_x64-setup.exe`
-- **Mac:** `Slate.Screenwriter_x.x.x_universal.dmg`
-- **Linux:** `.AppImage` or `.deb`
+- **Mac:** [Slate-Screenwriter-Mac.dmg](https://github.com/fiorep712-pixel/slate-screenwriter/releases/latest/download/Slate-Screenwriter-Mac.dmg)
+- **Windows:** [Slate-Screenwriter-Windows-Setup.exe](https://github.com/fiorep712-pixel/slate-screenwriter/releases/latest/download/Slate-Screenwriter-Windows-Setup.exe)
+- **Linux:** [Slate-Screenwriter-Linux.AppImage](https://github.com/fiorep712-pixel/slate-screenwriter/releases/latest/download/Slate-Screenwriter-Linux.AppImage) (or the .deb / .rpm on the Releases page)
 
 ### First time opening it
 

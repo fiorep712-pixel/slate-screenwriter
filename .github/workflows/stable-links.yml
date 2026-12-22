@@ -1,0 +1,32 @@
+name: Stable download links
+
+# After a build, adds copies of the installers with names that never change,
+# so these links always point at the newest version:
+#   https://github.com/<owner>/slate-screenwriter/releases/latest/download/Slate-Screenwriter-Mac.dmg
+#   https://github.com/<owner>/slate-screenwriter/releases/latest/download/Slate-Screenwriter-Windows-Setup.exe
+#   https://github.com/<owner>/slate-screenwriter/releases/latest/download/Slate-Screenwriter-Linux.AppImage
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['Build Slate Screenwriter']
+    types: [completed]
+
+permissions:
+  contents: write
+
+jobs:
+  links:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v$(jq -r .version src-tauri/tauri.conf.json)"
+          mkdir dl && cd dl
+          gh release download "$TAG" -p '*_universal.dmg' -p '*_x64-setup.exe' -p '*_amd64.AppImage'
+          mv *_universal.dmg Slate-Screenwriter-Mac.dmg
+          mv *_x64-setup.exe Slate-Screenwriter-Windows-Setup.exe
+          mv *_amd64.AppImage Slate-Screenwriter-Linux.AppImage
+          gh release upload "$TAG" Slate-Screenwriter-Mac.dmg Slate-Screenwriter-Windows-Setup.exe Slate-Screenwriter-Linux.AppImage --clobber
