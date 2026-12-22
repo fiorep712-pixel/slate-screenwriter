@@ -25,8 +25,7 @@ jobs:
         run: |
           TAG="v$(jq -r .version src-tauri/tauri.conf.json)"
           mkdir dl && cd dl
-          gh release download "$TAG" -p '*_universal.dmg' -p '*_x64-setup.exe' -p '*_amd64.AppImage'
-          mv *_universal.dmg Slate-Screenwriter-Mac.dmg
-          mv *_x64-setup.exe Slate-Screenwriter-Windows-Setup.exe
-          mv *_amd64.AppImage Slate-Screenwriter-Linux.AppImage
-          gh release upload "$TAG" Slate-Screenwriter-Mac.dmg Slate-Screenwriter-Windows-Setup.exe Slate-Screenwriter-Linux.AppImage --clobber
+          get() { gh release download "$TAG" -p "$1" && mv $1 "$2" && gh release upload "$TAG" "$2" --clobber || echo "skipped $2 (not built yet)"; }
+          get '*_universal.dmg' Slate-Screenwriter-Mac.dmg
+          get '*_x64-setup.exe' Slate-Screenwriter-Windows-Setup.exe
+          get '*_amd64.AppImage' Slate-Screenwriter-Linux.AppImage
