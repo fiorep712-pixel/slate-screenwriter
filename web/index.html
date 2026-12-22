@@ -41,6 +41,7 @@
 </script>
 <script type="application/json" id="claude-artifacts-manifest">{"desktop":[]}</script>
 <link href="fonts/fonts.css" rel="stylesheet">
+<script src="vendor/fflate.min.js"></script>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#e7e4df,#121212);--paper:light-dark(#fff,#1e1e1e);--ink:light-dark(#111,#e9e9e9);--mut:light-dark(#77716a,#8d8d8d);--rule:light-dark(#cfcac3,#383838);--side:light-dark(#f3f1ee,#181818);--bar:#0d0d0d;--acc:#e5372b;--hi:light-dark(#fbe3e0,#3a1d1a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -241,7 +242,7 @@ body.home #more,body.acct #more{margin-left:auto}#acct{flex:1;overflow:auto;back
    <button role="menuitemcheckbox" class="tg" id="darkb" aria-checked="false"><span>Dark mode</span><span class="trk"><i></i></span></button>
   </div>
  </div>
- <input type="file" id="file" accept=".fountain,.txt,.fdx,.json,.spmd,.md,text/plain" hidden>
+ <input type="file" id="file" accept=".fountain,.txt,.fdx,.docx,.json,.spmd,.md,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
 </header>
 <section id="home" hidden aria-label="Your scripts">
  <div class="hm">
@@ -1353,6 +1354,84 @@ function toFDX(s){
  pad(14);(s.contact||'').split('\n').filter(Boolean).forEach(l=>tp.push(tpp(l,'Left')));if(s.date)tp.push(tpp(s.date,'Left'));
  return `<?xml version="1.0" encoding="UTF-8" standalone="no" ?>\n<FinalDraft DocumentType="Script" Template="No" Version="5">\n  <Content>\n${s.els.filter(e=>e[1].trim()).map(e=>p(e[0],e[1])).join('\n')}\n  </Content>\n  <TitlePage>\n    <Content>\n${tp.join('\n')}\n    </Content>\n  </TitlePage>\n</FinalDraft>\n`;
 }
+/* ---------- Word (.docx) import ---------- */
+async function unzipEntry(buf,name){
+ const u=new Uint8Array(buf),dv=new DataView(buf);
+ let e=u.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('not a zip');
+ const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const td=new TextDecoder();
+ for(let i=0;i<n;i++){
+  if(dv.getUint32(p,true)!==0x02014b50)break;
+  const meth=dv.getUint16(p+10,true),csz=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
+  const nm=td.decode(u.subarray(p+46,p+46+nl));p+=46+nl+xl+cl;
+  if(nm!==name)continue;
+  const ln=dv.getUint16(lo+26,true),lx=dv.getUint16(lo+28,true),data=u.subarray(lo+30+ln+lx,lo+30+ln+lx+csz);
+  if(meth===0)return td.decode(data);
+  if(meth!==8)throw new Error('zip method '+meth);
+  if(typeof DecompressionStream==='undefined'){if(window.fflate)return td.decode(window.fflate.inflateSync(data));throw new Error('no inflate')}
+  const ds=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return await new Response(ds).text();
+ }
+ return null;
+}
+async function parseDocx(buf){
+ const xml=await unzipEntry(buf,'word/document.xml');if(!xml)throw new Error('no document.xml');
+ const styx=await unzipEntry(buf,'word/styles.xml').catch(()=>null);
+ const dp=new DOMParser(),doc=dp.parseFromString(xml,'application/xml');
+ const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main',att=(el,a)=>el&&(el.getAttributeNS(W,a)||el.getAttribute('w:'+a));
+ const kid=(el,t)=>el&&[...el.children].find(c=>c.localName===t);
+ const sty={};if(styx){const sd=dp.parseFromString(styx,'application/xml');for(const st of sd.getElementsByTagNameNS(W,'style')){const nm=kid(st,'name');sty[att(st,'styleId')]=(att(nm,'val')||att(st,'styleId')||'').toLowerCase()}}
+ const on=el=>!!el&&!/^(0|false|none)$/i.test(att(el,'val')||'');
+ const paras=[];
+ for(const pEl of doc.getElementsByTagNameNS(W,'p')){
+  if(pEl.parentElement&&pEl.parentElement.closest&&pEl.parentElement.closest('txbxContent'))continue;
+  const pPr=kid(pEl,'pPr'),sid=att(kid(pPr,'pStyle'),'val')||'',sname=(sty[sid]||sid).toLowerCase();
+  const ind=kid(pPr,'ind'),left=+(att(ind,'left')||att(ind,'start')||0),jc=att(kid(pPr,'jc'),'val')||'';
+  let txt='',plain='';
+  for(const run of pEl.getElementsByTagNameNS(W,'r')){
+   const rPr=kid(run,'rPr');let t='';
+   for(const c of run.children){if(c.localName==='t')t+=c.textContent;else if(c.localName==='tab')t+=' ';else if(c.localName==='br'||c.localName==='cr')t+=' '}
+   if(!t)continue;plain+=t;
+   let m=escMk(t);const lead=m.match(/^\s*/)[0],trail=m.match(/\s*$/)[0],core=m.trim();
+   if(core){let w=core;if(on(kid(rPr,'u')))w='_'+w+'_';if(on(kid(rPr,'i')))w='*'+w+'*';if(on(kid(rPr,'b')))w='**'+w+'**';m=lead+w+trail}
+   txt+=m;
+  }
+  plain=plain.replace(/\s+/g,' ').trim();
+  paras.push({plain,txt:txt.replace(/\s+/g,' ').trim(),sname,left,jc});
+ }
+ const isCaps=x=>/[A-Z]/.test(x)&&x===x.toUpperCase();
+ const SH=/^(\d+[A-Z]?\.?\s+)?(INT|EXT|EST|INT\.?\s*\/\s*EXT|EXT\.?\s*\/\s*INT|I\/E)[.\s]/i;
+ const byStyle=n=>/scene|slug|heading/.test(n)&&!/^heading ?\d/.test(n)?'sh':/character|^char/.test(n)?'ch':/parenth/.test(n)?'pa':/dialog/.test(n)?'dl':/transition/.test(n)?'tr':/action|general|description/.test(n)?'ac':/shot/.test(n)?'sh':null;
+ const list=paras.filter(x=>x.plain&&!/^\(?MORE\)?$/i.test(x.plain)&&!/^(\(?CONTINUED\)?:?|CONTINUED:?\s*\(\d+\))$/i.test(x.plain)&&!/^\d+\.?$/.test(x.plain));
+ // title page: lines before the first scene heading, if short and it mentions "by"
+ const meta={};let start=0;
+ const firstSh=list.findIndex(x=>byStyle(x.sname)==='sh'||SH.test(x.plain));
+ if(firstSh>0&&firstSh<=14&&list.slice(0,firstSh).some(x=>/^(written |screenplay |story )?by\b/i.test(x.plain))){
+  const tp=list.slice(0,firstSh);meta.title=tp[0].plain.replace(/^"|"$/g,'');
+  const bi=tp.findIndex(x=>/^(written |screenplay |story )?by\b/i.test(x.plain));
+  if(bi>=0){const rest=tp[bi].plain.replace(/^(written |screenplay |story )?by\b:?\s*/i,'');meta.credit=tp[bi].plain.replace(/\s*\bby\b.*$/i,' by').replace(/^by$/i,'Written by').trim()||'Written by';meta.author=rest||(tp[bi+1]&&tp[bi+1].plain)||'';const ci=rest?bi+1:bi+2;if(tp.length>ci)meta.contact=tp.slice(ci).map(x=>x.plain).join('\n')}
+  start=firstSh;
+ }
+ const out=[];
+ for(let i=start;i<list.length;i++){
+  const x=list[i],prev=out.length?out[out.length-1][0]:null,next=list[i+1];
+  let t=byStyle(x.sname);
+  if(!t){
+   if(SH.test(x.plain))t='sh';
+   else if(isCaps(x.plain)&&(/TO:$/.test(x.plain)||/^(FADE (OUT|IN|TO BLACK)|CUT TO BLACK|SMASH CUT|DISSOLVE)/.test(x.plain))&&x.plain.length<40)t='tr';
+   else if(/^\(.*\)$/.test(x.plain)&&(prev==='ch'||prev==='dl'||prev==='pa'))t='pa';
+   else if(prev==='ch'||prev==='pa')t='dl';
+   else if(isCaps(x.plain)&&x.plain.length<=40&&!/[.!?:]$/.test(x.plain.replace(/\(.*?\)/g,'').trim())&&next&&!SH.test(next.plain)&&!isCaps(next.plain)||(isCaps(x.plain)&&x.plain.length<=40&&next&&/^\(.*\)$/.test(next.plain)))t='ch';
+   else if(prev==='dl'&&x.left>0&&list[i-1]&&x.left===list[i-1].left&&!isCaps(x.plain))t='dl';
+   else t='ac';
+  }
+  let v=t==='sh'||t==='ch'||t==='tr'?x.txt.toUpperCase().replace(/\*\*|__/g,m=>m):x.txt;
+  if(t==='sh')v=v.replace(/^\d+[A-Z]?\s+/,'').replace(/\s+\d+[A-Z]?$/,'');
+  if(t==='dl'&&prev==='dl'){out[out.length-1][1]+=' '+v;continue}
+  out.push([t,v]);
+ }
+ return {els:out,meta};
+}
+
 function parseFDX(src){
  const doc=new DOMParser().parseFromString(src,'application/xml');
  if(doc.querySelector('parsererror'))throw new Error('bad');
@@ -1469,6 +1548,15 @@ $('dexp').addEventListener('click',async e=>{
 $('impb').addEventListener('click',()=>$('file').click());
 $('file').addEventListener('change',async e=>{
  const f=e.target.files[0];e.target.value='';if(!f)return;
+ if(/\.doc$/i.test(f.name)){toast('Old .doc files can’t be read. In Word, use Save As → .docx, then import that.');return}
+ if(/\.(docx|docm)$/i.test(f.name)){
+  try{const {els,meta}=await parseDocx(await f.arrayBuffer());
+   if(!els.length){toast('No screenplay text found in that Word file.');return}
+   const s=blank({title:meta.title||f.name.replace(/\.[^.]+$/,''),credit:meta.credit||'Written by',author:meta.author||penName(),contact:meta.contact||'',els});
+   lib.scripts[s.id]=s;openScript(s.id);pushLater(s.id);toast('Imported '+els.length+' elements from Word');
+  }catch(err){console.error(err);toast('Couldn’t read that Word file. Try saving it again as .docx.')}
+  return;
+ }
  let text;try{text=await f.text()}catch(err){toast('Couldn’t read that file.');return}
  try{
   if(/\.json$/i.test(f.name)||/^\s*\{/.test(text)){

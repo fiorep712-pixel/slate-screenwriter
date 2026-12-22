@@ -1,6 +1,6 @@
 [package]
 name = "slate-screenwriter"
-version = "1.0.0"
+version = "1.0.1"
 description = "Slate Screenwriter: a free screenwriting app"
 edition = "2021"
 

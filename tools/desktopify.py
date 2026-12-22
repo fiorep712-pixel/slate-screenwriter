@@ -38,6 +38,9 @@ r("await loadJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.mi
 r("toast('Couldn’t build the PDF. Check your connection and try again.')",
   "toast('Couldn’t build the PDF.')")
 
+# Unzip fallback for older Mac WebKit without DecompressionStream (Word import)
+r('<link href="fonts/fonts.css" rel="stylesheet">', '<link href="fonts/fonts.css" rel="stylesheet">\n<script src="vendor/fflate.min.js"></script>')
+
 # Real files through the Save dialog
 r("async function save(filename,data,label){\n try{await dl.save({filename,data});toast(label+' saved')}",
   """async function save(filename,data,label){
