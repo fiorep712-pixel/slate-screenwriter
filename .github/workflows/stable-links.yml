@@ -8,7 +8,7 @@ name: Stable download links
 on:
   workflow_dispatch:
   workflow_run:
-    workflows: ['Build Slate Screenwriter']
+    workflows: ['Build Slate Screenwriter', 'Build Mac only']
     types: [completed]
 
 permissions:
